@@ -1,0 +1,24 @@
+version: '3.9'
+
+services:
+  postgis:
+    image: postgis/postgis:16-3.4
+    container_name: terrascope_postgis
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-terrascope}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-terrascope}
+      POSTGRES_DB: ${POSTGRES_DB:-terrascope_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - terrascope_pgdata:/var/lib/postgresql/data
+      - ./database/init_postgis.sql:/docker-entrypoint-initdb.d/01_init_postgis.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U terrascope -d terrascope_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  terrascope_pgdata:
