@@ -12,13 +12,13 @@ import {
   FileBarChart2,
   Globe2,
   Layers,
-  Radar,
   Satellite,
   ShieldAlert,
   Trees,
   Waves,
 } from 'lucide-react'
 import { DataBadge } from '../components/DataBadge'
+import { EarthGlobe3D } from '../components/EarthGlobe3D'
 
 const SAMPLE_TELEMETRY = [
   { label: 'Monitored Sectors (India)', value: '8 Regions', note: '6 in West Bengal' },
@@ -82,19 +82,19 @@ export const LandingPage: React.FC = () => {
         <div className="pointer-events-none absolute -top-24 right-0 h-96 w-96 rounded-full bg-[#123B3A]/45 blur-3xl" />
         <div className="pointer-events-none absolute top-40 -left-24 h-80 w-80 rounded-full bg-[#20C9C3]/8 blur-3xl" />
 
-        <div className="grid items-center gap-12 lg:grid-cols-12">
+        <div className="grid items-center gap-10 lg:grid-cols-12">
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6 }}
-            className="lg:col-span-7 space-y-6"
+            className="lg:col-span-6 space-y-6"
           >
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#20C9C3]/35 bg-[#123B3A] px-3.5 py-1.5 text-xs font-medium text-[#20C9C3]">
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#20C9C3]/35 bg-[#123B3A] px-3.5 py-1.5 font-mono text-[11px] font-semibold tracking-widest text-[#20C9C3] uppercase">
               <Satellite className="h-3.5 w-3.5" />
-              Software-Only Satellite Earth Observation &amp; Predictive AI
+              AI-POWERED EARTH OBSERVATION
             </div>
 
-            <h1 className="font-display text-4xl font-bold leading-tight tracking-tight text-[#F1F5F3] sm:text-5xl lg:text-[54px]">
+            <h1 className="font-display text-4xl font-bold leading-tight tracking-tight text-[#F1F5F3] sm:text-5xl lg:text-[52px]">
               Observe Earth.{' '}
               <span className="bg-gradient-to-r from-[#20C9C3] to-[#75B989] bg-clip-text text-transparent">
                 Understand Change.
@@ -102,9 +102,9 @@ export const LandingPage: React.FC = () => {
               Predict Tomorrow.
             </h1>
 
-            <p className="max-w-2xl text-base leading-relaxed text-[#A7B8B5] sm:text-lg">
-              Transforming satellite observations into intelligent environmental insights through AI,
-              geospatial analytics, and predictive environmental monitoring. Zero hardware required.
+            <p className="max-w-xl text-base leading-relaxed text-[#A7B8B5] sm:text-lg">
+              Transforming satellite observations into intelligent environmental insights through
+              AI-powered geospatial analysis.
             </p>
 
             <div className="flex flex-wrap items-center gap-3.5 pt-2">
@@ -112,14 +112,14 @@ export const LandingPage: React.FC = () => {
                 to="/dashboard"
                 className="inline-flex items-center gap-2 rounded-xl bg-[#20C9C3] px-6 py-3 text-sm font-semibold text-[#0B1724] shadow-md transition hover:bg-[#34dcd6]"
               >
-                Open Dashboard
+                Explore Dashboard
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <a
                 href="#platform"
                 className="inline-flex items-center gap-2 rounded-xl border border-[#A7B8B5]/30 bg-[#182A38] px-6 py-3 text-sm font-semibold text-[#F1F5F3] transition hover:border-[#20C9C3] hover:text-[#20C9C3]"
               >
-                Explore Platform
+                Discover Technology
                 <Compass className="h-4 w-4 text-[#20C9C3]" />
               </a>
             </div>
@@ -129,7 +129,7 @@ export const LandingPage: React.FC = () => {
               <div className="mb-2.5 flex items-center gap-2">
                 <DataBadge category="DEMONSTRATION DATA" compact />
                 <span className="text-xs text-[#A7B8B5]">
-                  Sample platform operational profile (live API feeds inside Dashboard)
+                  Sample platform profile (automated satellite layers inside Dashboard)
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -147,105 +147,14 @@ export const LandingPage: React.FC = () => {
             </div>
           </motion.div>
 
-          {/* Orbital & Geospatial Visualization */}
+          {/* Main 3D Interactive Earth & Orbiting Satellites */}
           <motion.div
             initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.7, delay: 0.1 }}
-            className="lg:col-span-5"
+            transition={{ duration: 0.75, delay: 0.1 }}
+            className="lg:col-span-6"
           >
-            <div className="relative rounded-2xl border border-[#A7B8B5]/20 bg-[#182A38] p-5 shadow-2xl">
-              <div className="flex items-center justify-between border-b border-[#A7B8B5]/15 pb-3">
-                <div className="flex items-center gap-2">
-                  <Radar className="h-4 w-4 text-[#20C9C3]" />
-                  <span className="font-mono text-xs text-[#F1F5F3]">SENTINEL-2 ORBITAL TELEMETRY</span>
-                </div>
-                <DataBadge category="DEMONSTRATION DATA" compact />
-              </div>
-
-              {/* SVG Orbital Earth + West Bengal Geo Grid Visual */}
-              <div className="relative my-4 flex items-center justify-center overflow-hidden rounded-xl border border-[#A7B8B5]/15 bg-[#0B1724] p-6">
-                <svg viewBox="0 0 360 280" className="h-64 w-full">
-                  <defs>
-                    <radialGradient id="midnightEarth" cx="50%" cy="45%" r="55%">
-                      <stop offset="0%" stopColor="#123B3A" stopOpacity="0.95" />
-                      <stop offset="60%" stopColor="#182A38" stopOpacity="0.85" />
-                      <stop offset="100%" stopColor="#0B1724" stopOpacity="0.98" />
-                    </radialGradient>
-                  </defs>
-                  {/* Lat/Lon grid lines */}
-                  <g stroke="#20C9C3" strokeWidth="0.6" strokeDasharray="3 3" opacity="0.22">
-                    <line x1="20" y1="70" x2="340" y2="70" />
-                    <line x1="20" y1="140" x2="340" y2="140" />
-                    <line x1="20" y1="210" x2="340" y2="210" />
-                    <line x1="90" y1="20" x2="90" y2="260" />
-                    <line x1="180" y1="20" x2="180" y2="260" />
-                    <line x1="270" y1="20" x2="270" y2="260" />
-                  </g>
-                  {/* Earth sphere */}
-                  <circle cx="180" cy="140" r="88" fill="url(#midnightEarth)" stroke="#20C9C3" strokeWidth="1.2" strokeOpacity="0.55" />
-                  {/* Landmass & vegetation contours */}
-                  <path
-                    d="M140 92 Q165 82 188 100 T215 135 Q205 168 182 188 Q162 170 152 145 Q134 118 140 92 Z"
-                    fill="#75B989"
-                    fillOpacity="0.26"
-                    stroke="#75B989"
-                    strokeWidth="1.2"
-                  />
-                  <path
-                    d="M172 135 L196 130 L204 152 L180 162 Z"
-                    fill="#20C9C3"
-                    fillOpacity="0.24"
-                    stroke="#20C9C3"
-                    strokeWidth="1"
-                  />
-                  {/* Orbital ring */}
-                  <ellipse
-                    cx="180"
-                    cy="140"
-                    rx="132"
-                    ry="46"
-                    transform="rotate(-22 180 140)"
-                    fill="none"
-                    stroke="#20C9C3"
-                    strokeWidth="1"
-                    strokeDasharray="4 4"
-                    opacity="0.5"
-                  />
-                  {/* Animated satellite node */}
-                  <motion.g
-                    animate={{ rotate: 360 }}
-                    transition={{ repeat: Infinity, duration: 16, ease: 'linear' }}
-                    style={{ transformOrigin: '180px 140px' }}
-                  >
-                    <circle cx="295" cy="100" r="5" fill="#20C9C3" />
-                    <circle cx="295" cy="100" r="10" fill="#20C9C3" fillOpacity="0.18" />
-                  </motion.g>
-                  {/* Hotspot markers */}
-                  <circle cx="190" cy="142" r="4" fill="#F2B65D" />
-                  <circle cx="176" cy="112" r="4" fill="#E76F65" />
-                  <circle cx="186" cy="158" r="3.5" fill="#20C9C3" />
-                  <text x="198" y="145" fill="#F1F5F3" fontSize="9" fontFamily="monospace">
-                    WEST BENGAL AOI
-                  </text>
-                </svg>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-lg border border-[#A7B8B5]/15 bg-[#123B3A] p-2">
-                  <p className="font-mono text-[10px] text-[#A7B8B5]">NDVI FORMULA</p>
-                  <p className="mt-0.5 font-mono text-xs text-[#75B989]">(B08-B04)/(B08+B04)</p>
-                </div>
-                <div className="rounded-lg border border-[#A7B8B5]/15 bg-[#0B1724] p-2">
-                  <p className="font-mono text-[10px] text-[#A7B8B5]">ML CLASSIFIER</p>
-                  <p className="mt-0.5 font-mono text-xs text-[#20C9C3]">RandomForest 5-Class</p>
-                </div>
-                <div className="rounded-lg border border-[#A7B8B5]/15 bg-[#0B1724] p-2">
-                  <p className="font-mono text-[10px] text-[#A7B8B5]">RISK ENGINE</p>
-                  <p className="mt-0.5 font-mono text-xs text-[#F2B65D]">Ridge + GBoost</p>
-                </div>
-              </div>
-            </div>
+            <EarthGlobe3D />
           </motion.div>
         </div>
       </section>
