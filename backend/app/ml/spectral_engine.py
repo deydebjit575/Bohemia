@@ -2,7 +2,7 @@ import base64
 import hashlib
 import io
 from datetime import date
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 import cv2
 import numpy as np
 from PIL import Image
@@ -171,10 +171,9 @@ def synthesize_multispectral_cube(
     b08[water_mask] = 0.026
     b11[water_mask] = 0.014
 
-    # Subtle micro-texture and sensor noise + OpenCV preprocessing denoise
+    # Deterministic spectral texture modulation + OpenCV smoothing (no random noise)
     for arr in (b02, b03, b04, b08, b11):
-        arr += rng.normal(0.0, 0.008, size=(size, size)).astype(np.float32)
-        arr += (detail - 0.5) * 0.022
+        arr += (detail - 0.5) * 0.020
 
     b02 = cv2.GaussianBlur(np.clip(b02, 0.005, 0.75), (3, 3), 0.6)
     b03 = cv2.GaussianBlur(np.clip(b03, 0.005, 0.75), (3, 3), 0.6)
@@ -283,14 +282,21 @@ def process_change_detection(
     primary_focus: str,
     date_before: date,
     date_after: date,
+    cube_before_live: Optional[Dict[str, np.ndarray]] = None,
+    cube_after_live: Optional[Dict[str, np.ndarray]] = None,
 ) -> Dict[str, Any]:
     """
     Execute full preprocessing, spectral index calculation, OpenCV morphological filtering,
     Scikit-learn RandomForest land-cover classification, and pixel change detection.
+    Uses real Sentinel-2 COG cubes when provided, otherwise deterministic reference profiles.
     """
     span_years = max(0.1, (date_after - date_before).days / 365.25)
-    cube_before = synthesize_multispectral_cube(lat, lon, primary_focus, date_before, False, span_years)
-    cube_after = synthesize_multispectral_cube(lat, lon, primary_focus, date_after, True, span_years)
+    if cube_before_live is not None and cube_after_live is not None:
+        cube_before = cube_before_live
+        cube_after = cube_after_live
+    else:
+        cube_before = synthesize_multispectral_cube(lat, lon, primary_focus, date_before, False, span_years)
+        cube_after = synthesize_multispectral_cube(lat, lon, primary_focus, date_after, True, span_years)
 
     idx_before = compute_spectral_indices(cube_before)
     idx_after = compute_spectral_indices(cube_after)

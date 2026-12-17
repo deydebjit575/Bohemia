@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .config import get_settings
 from .database import SessionLocal, init_db
-from .routers import alerts, analysis, auth, dashboard, locations, reports, risk, satellite
+from .routers import alerts, analysis, auth, dashboard, layers, locations, reports, risk, satellite
 from .seed import seed_initial_data
 
 settings = get_settings()
@@ -37,6 +37,7 @@ app.add_middleware(
 
 app.include_router(auth.router, prefix=settings.API_PREFIX)
 app.include_router(dashboard.router, prefix=settings.API_PREFIX)
+app.include_router(layers.router, prefix=settings.API_PREFIX)
 app.include_router(locations.router, prefix=settings.API_PREFIX)
 app.include_router(satellite.router, prefix=settings.API_PREFIX)
 app.include_router(analysis.router, prefix=settings.API_PREFIX)

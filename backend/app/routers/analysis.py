@@ -22,7 +22,9 @@ from ..models import (
 from ..routers.locations import _enrich_location
 from ..schemas import ChangeAnalysisRequest, ChangeAnalysisResponse
 from ..services.external_apis import (
+    bbox_around,
     fetch_nasa_firms_hotspots,
+    fetch_sentinel2_cog_cube,
     fetch_weather_and_elevation,
     search_sentinel2_scenes,
 )
@@ -55,6 +57,18 @@ async def execute_full_analysis(
     resolved_scene_b = scene_before_id or (scenes_b[0]["scene_id"] if scenes_b else f"S2_REF_{date_before.strftime('%Y%m%d')}")
     resolved_scene_a = scene_after_id or (scenes_a[0]["scene_id"] if scenes_a else f"S2_REF_{date_after.strftime('%Y%m%d')}")
 
+    bbox = bbox_around(loc.latitude, loc.longitude, 0.045)
+    cube_b_live = (
+        await fetch_sentinel2_cog_cube(scenes_b[0], bbox, target_size=128)
+        if scenes_b and scenes_b[0].get("asset_hrefs")
+        else None
+    )
+    cube_a_live = (
+        await fetch_sentinel2_cog_cube(scenes_a[0], bbox, target_size=128)
+        if scenes_a and scenes_a[0].get("asset_hrefs")
+        else None
+    )
+
     # 2. Multispectral image processing (B02, B03, B04, B08 NIR, B11 SWIR)
     spectral = process_change_detection(
         lat=loc.latitude,
@@ -63,6 +77,8 @@ async def execute_full_analysis(
         primary_focus=loc.primary_focus,
         date_before=date_before,
         date_after=date_after,
+        cube_before_live=cube_b_live,
+        cube_after_live=cube_a_live,
     )
 
     # 3. Module 4: Flood Susceptibility (GradientBoosting model + Open-Meteo Elevation & Rainfall)
@@ -112,11 +128,14 @@ async def execute_full_analysis(
     dominant_conv = "Vegetated / Open Land -> Built-Up" if spectral["urban_gain_sq_km"] >= 0.3 else "Minimal Urban Conversion"
 
     # 5. Persist Analysis and updated RiskAssessment
-    data_cat = "DEMONSTRATION DATA"
-    warning_parts = [
-        "Pixel-level reflectance cubes use calibrated multispectral spectral profiles (labelled DEMONSTRATION DATA); "
-        "scene catalogs & climate telemetry reflect live STAC/Open-Meteo queries where connected."
-    ]
+    using_live_cogs = cube_b_live is not None and cube_a_live is not None
+    data_cat = "LIVE DATA" if using_live_cogs else "DEMONSTRATION DATA"
+    warning_parts = []
+    if not using_live_cogs:
+        warning_parts.append(
+            "Live Sentinel-2 COG raster window unavailable or cloud-occluded for this pair; "
+            "using calibrated deterministic reference profiles (labelled DEMONSTRATION DATA)."
+        )
     if warn_a:
         warning_parts.append(warn_a)
 

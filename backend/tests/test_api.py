@@ -1,9 +1,8 @@
 from datetime import date
-import pytest
+import numpy as np
 from fastapi.testclient import TestClient
 from app.main import app
 from app.ml.spectral_engine import compute_spectral_indices, process_change_detection
-import numpy as np
 
 
 def test_ndvi_uses_multispectral_nir_and_red_only():
@@ -35,7 +34,7 @@ def test_spectral_change_pipeline_outputs_valid_metrics():
     assert len(res["land_cover_breakdown"]) == 5
 
 
-def test_api_endpoints_end_to_end():
+def test_api_endpoints_and_automated_layers_end_to_end():
     with TestClient(app) as client:
         health = client.get("/health")
         assert health.status_code == 200
@@ -54,7 +53,31 @@ def test_api_endpoints_end_to_end():
 
         overview = client.get("/api/v1/dashboard/overview")
         assert overview.status_code == 200
-        assert "cards" in overview.json()
+        ov_json = overview.json()
+        assert "total_monitored_area" in ov_json["cards"]
+        assert "forest_coverage_pct" in ov_json["cards"]
+        assert "recent_observations" in ov_json
+
+        # Verify all 5 automated raster/vector map layers
+        for lyr in ["vegetation", "deforestation", "water", "urban", "flood"]:
+            lyr_resp = client.post(
+                "/api/v1/layers/generate",
+                json={
+                    "location_id": items[0]["id"],
+                    "layer_type": lyr,
+                    "date_before": "2024-02-15",
+                    "date_after": "2025-11-20",
+                },
+            )
+            assert lyr_resp.status_code == 200
+            lj = lyr_resp.json()
+            assert lj["raster_data_url"].startswith("data:image/png;base64,")
+            assert len(lj["bounds"]) == 2
+            assert len(lj["legend"]) >= 2
+            assert "statistics" in lj
+            assert lj["explanation"]
+            if lyr == "flood":
+                assert "NOT real-time active floodwater" in (lj["disclaimer"] or "")
 
         alerts = client.get("/api/v1/alerts")
         assert alerts.status_code == 200

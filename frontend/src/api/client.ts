@@ -1,9 +1,11 @@
 import type {
+  AutomatedLayerResponse,
   ChangeAnalysisResponse,
   DashboardOverview,
   EnvironmentalAlert,
   GeneratedReportItem,
   GeocodeResult,
+  LayerType,
   LocationItem,
   PredictiveRiskResponse,
   SatelliteScene,
@@ -65,6 +67,17 @@ export const api = {
     primary_focus?: string
   }) =>
     request<LocationItem>('/locations/custom', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  generateLayer: (payload: {
+    location_id: number
+    layer_type: LayerType
+    date_before?: string
+    date_after?: string
+  }) =>
+    request<AutomatedLayerResponse>('/layers/generate', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),

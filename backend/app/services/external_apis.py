@@ -1,18 +1,26 @@
+import asyncio
+import hashlib
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+import cv2
 import httpx
+import numpy as np
 from ..config import get_settings
 
 settings = get_settings()
 
-USER_AGENT = "TerrascopeAI/1.0 (Environmental Intelligence Hackathon Platform)"
+USER_AGENT = "TerrascopeAI/1.0 (Environmental Intelligence Platform)"
+CUBE_CACHE_DIR = settings.ASSETS_CACHE_DIR / "cubes"
+CUBE_CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def _iso_now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _bbox_around(lat: float, lon: float, delta_deg: float = 0.08) -> List[float]:
+def bbox_around(lat: float, lon: float, delta_deg: float = 0.045) -> List[float]:
+    """Return [west, south, east, north] WGS84 bounding box."""
     return [
         round(lon - delta_deg, 5),
         round(lat - delta_deg, 5),
@@ -66,6 +74,42 @@ async def geocode_location(query: str, limit: int = 6) -> List[Dict[str, Any]]:
             return results
     except Exception:
         return []
+
+
+async def fetch_elevation_grid(
+    bbox_wgs84: List[float], fallback_elev: float = 15.0, grid_n: int = 5, target_size: int = 128
+) -> Tuple[np.ndarray, bool]:
+    """
+    Fetch a real 5x5 elevation grid from Open-Meteo Elevation API over [west, south, east, north]
+    and interpolate cleanly to (target_size, target_size) meters for terrain slope & flood susceptibility.
+    """
+    west, south, east, north = bbox_wgs84
+    lats = np.linspace(north, south, grid_n)  # top-to-bottom row order
+    lons = np.linspace(west, east, grid_n)
+    lat_pts, lon_pts = [], []
+    for la in lats:
+        for lo in lons:
+            lat_pts.append(f"{la:.5f}")
+            lon_pts.append(f"{lo:.5f}")
+
+    try:
+        async with httpx.AsyncClient(timeout=7.0) as client:
+            resp = await client.get(
+                "https://api.open-meteo.com/v1/elevation",
+                params={"latitude": ",".join(lat_pts), "longitude": ",".join(lon_pts)},
+            )
+            resp.raise_for_status()
+            elev_vals = resp.json().get("elevation", [])
+            if len(elev_vals) == grid_n * grid_n:
+                coarse = np.array(elev_vals, dtype=np.float32).reshape((grid_n, grid_n))
+                dem = cv2.resize(coarse, (target_size, target_size), interpolation=cv2.INTER_CUBIC)
+                return np.maximum(0.0, dem), True
+    except Exception:
+        pass
+
+    # Deterministic flat terrain fallback if elevation API unreachable
+    dem = np.full((target_size, target_size), max(0.5, float(fallback_elev)), dtype=np.float32)
+    return dem, False
 
 
 async def fetch_weather_and_elevation(
@@ -147,10 +191,9 @@ async def fetch_weather_and_elevation(
                     precip_30d_mm = round(sum(x["precipitation_mm"] for x in rainfall_history[-30:]), 1)
                     live_success = True
     except Exception as exc:
-        warning_msg = f"Open-Meteo live request unavailable ({type(exc).__name__}); using calibrated regional baseline."
+        warning_msg = f"Open-Meteo live request unavailable ({type(exc).__name__}); using labelled regional historical climate baseline."
 
     if not live_success:
-        # Labelled demonstration/historical baseline when network/API unavailable
         temp_c = 27.4
         humidity_pct = 74.0
         precip_today = 2.4
@@ -192,8 +235,6 @@ async def fetch_weather_and_elevation(
 
 
 async def _gather_safe(*coros):
-    import asyncio
-
     results = []
     gathered = await asyncio.gather(*coros, return_exceptions=True)
     for item in gathered:
@@ -209,15 +250,15 @@ async def search_sentinel2_scenes(
     lon: float,
     start_date: date,
     end_date: date,
-    max_cloud: float = 45.0,
+    max_cloud: float = 40.0,
     limit: int = 12,
 ) -> Tuple[List[Dict[str, Any]], Optional[str]]:
     """
-    Query real Sentinel-2 Level-2A scenes from Element84 Earth Search STAC API (no API key needed).
-    Returns (scenes_list, warning_message).
+    Query real Sentinel-2 Level-2A scenes from Element84 Earth Search STAC API (no API key needed),
+    including direct Cloud-Optimized GeoTIFF (COG) hrefs for B02, B03, B04, B08 (NIR), B11 (SWIR), and SCL.
     """
     stac_url = "https://earth-search.aws.element84.com/v1/search"
-    bbox = _bbox_around(lat, lon, 0.06)
+    bbox = bbox_around(lat, lon, 0.045)
     payload = {
         "collections": ["sentinel-2-l2a"],
         "bbox": bbox,
@@ -237,7 +278,12 @@ async def search_sentinel2_scenes(
                 props = feat.get("properties", {})
                 assets = feat.get("assets", {})
                 dt_raw = props.get("datetime", "")[:10]
-                bands = [b for b in ["blue", "green", "red", "nir", "swir16", "swir22"] if b in assets]
+                bands = [b for b in ["blue", "green", "red", "nir", "swir16", "scl"] if b in assets]
+                asset_hrefs = {
+                    b: assets[b]["href"]
+                    for b in ["blue", "green", "red", "nir", "swir16", "scl"]
+                    if b in assets and "href" in assets[b]
+                }
                 preview_url = (
                     assets.get("thumbnail", {}).get("href")
                     or assets.get("rendered_preview", {}).get("href")
@@ -255,6 +301,7 @@ async def search_sentinel2_scenes(
                         "cloud_cover_pct": round(float(props.get("eo:cloud_cover", 0.0)), 2),
                         "spatial_resolution_m": 10.0,
                         "bands_available": bands or ["B02", "B03", "B04", "B08", "B11"],
+                        "asset_hrefs": asset_hrefs,
                         "bbox": feat.get("bbox", bbox),
                         "preview_url": preview_url,
                         "stac_item_url": self_href,
@@ -265,7 +312,7 @@ async def search_sentinel2_scenes(
                 return scenes, None
             return (
                 _generate_fallback_scenes(lat, lon, start_date, end_date),
-                f"No Sentinel-2 L2A scenes with <= {max_cloud}% cloud cover found in STAC for {start_date} to {end_date}; showing calibrated archive reference dates.",
+                f"No Sentinel-2 L2A scenes with <= {max_cloud}% cloud cover found in STAC for {start_date} to {end_date}; showing archive reference dates.",
             )
     except Exception as exc:
         return (
@@ -274,10 +321,137 @@ async def search_sentinel2_scenes(
         )
 
 
+def _read_cog_band_to_wgs84(
+    href: str, bbox_wgs84: List[float], target_size: int, is_categorical: bool = False
+) -> np.ndarray:
+    """Read and reproject a Sentinel-2 COG window directly to aligned WGS84 (target_size x target_size)."""
+    import rasterio
+    from rasterio.transform import from_bounds
+    from rasterio.warp import Resampling, reproject
+
+    west, south, east, north = bbox_wgs84
+    dst_transform = from_bounds(west, south, east, north, target_size, target_size)
+    dst_dtype = np.uint8 if is_categorical else np.float32
+    dst_arr = np.zeros((target_size, target_size), dtype=dst_dtype)
+
+    env_opts = {
+        "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
+        "CPL_VSIL_CURL_ALLOWED_EXTENSIONS": ".tif,.tiff",
+        "GDAL_HTTP_TIMEOUT": "12",
+        "GDAL_HTTP_CONNECTTIMEOUT": "8",
+        "AWS_NO_SIGN_REQUEST": "YES",
+    }
+    with rasterio.Env(**env_opts):
+        with rasterio.open(href) as src:
+            reproject(
+                source=rasterio.band(src, 1),
+                destination=dst_arr,
+                src_transform=src.transform,
+                src_crs=src.crs,
+                dst_transform=dst_transform,
+                dst_crs="EPSG:4326",
+                resampling=Resampling.nearest if is_categorical else Resampling.bilinear,
+            )
+    return dst_arr
+
+
+def _fetch_cog_cube_sync(
+    scene_id: str, asset_hrefs: Dict[str, str], bbox_wgs84: List[float], target_size: int = 128
+) -> Optional[Dict[str, np.ndarray]]:
+    """
+    Synchronous COG band acquisition, spatial alignment, reflectance scaling, and SCL cloud masking.
+    Caches aligned cubes to disk so multi-layer inspection is instant.
+    """
+    if not asset_hrefs or "red" not in asset_hrefs or "nir" not in asset_hrefs:
+        return None
+
+    cache_key = hashlib.sha256(
+        f"{scene_id}_{bbox_wgs84}_{target_size}".encode()
+    ).hexdigest()[:20]
+    cache_path = CUBE_CACHE_DIR / f"{cache_key}.npz"
+    if cache_path.exists():
+        try:
+            loaded = np.load(cache_path)
+            return {k: loaded[k] for k in loaded.files}
+        except Exception:
+            pass
+
+    try:
+        red_raw = _read_cog_band_to_wgs84(asset_hrefs["red"], bbox_wgs84, target_size)
+        nir_raw = _read_cog_band_to_wgs84(asset_hrefs["nir"], bbox_wgs84, target_size)
+        green_raw = (
+            _read_cog_band_to_wgs84(asset_hrefs["green"], bbox_wgs84, target_size)
+            if "green" in asset_hrefs
+            else red_raw * 1.05
+        )
+        blue_raw = (
+            _read_cog_band_to_wgs84(asset_hrefs["blue"], bbox_wgs84, target_size)
+            if "blue" in asset_hrefs
+            else red_raw * 0.85
+        )
+        swir_raw = (
+            _read_cog_band_to_wgs84(asset_hrefs["swir16"], bbox_wgs84, target_size)
+            if "swir16" in asset_hrefs
+            else (red_raw + nir_raw) * 0.5
+        )
+        scl = (
+            _read_cog_band_to_wgs84(asset_hrefs["scl"], bbox_wgs84, target_size, is_categorical=True)
+            if "scl" in asset_hrefs
+            else np.full((target_size, target_size), 4, dtype=np.uint8)
+        )
+
+        # Sentinel-2 L2A PB04.00+ offset vs pre-2022 scaling: reflectance = DN / 10000
+        # Check if median exceeds 1.0 (integer DN)
+        scale = 10000.0 if np.nanmedian(nir_raw) > 2.0 else 1.0
+        b02 = np.clip(blue_raw / scale, 0.0, 1.0).astype(np.float32)
+        b03 = np.clip(green_raw / scale, 0.0, 1.0).astype(np.float32)
+        b04 = np.clip(red_raw / scale, 0.0, 1.0).astype(np.float32)
+        b08 = np.clip(nir_raw / scale, 0.0, 1.0).astype(np.float32)
+        b11 = np.clip(swir_raw / scale, 0.0, 1.0).astype(np.float32)
+
+        # SCL cloud/quality mask: 0=NoData, 1=Saturated, 3=CloudShadow, 8=CloudMed, 9=CloudHigh, 10=Cirrus
+        invalid = np.isin(scl, [0, 1, 3, 8, 9, 10]) | ((b04 <= 0.0) & (b08 <= 0.0))
+        valid_mask = (~invalid).astype(np.uint8)
+
+        # Require at least 20% clear pixels to consider scene usable
+        if float(valid_mask.mean()) < 0.20:
+            return None
+
+        cube = {
+            "B02": b02,
+            "B03": b03,
+            "B04": b04,
+            "B08": b08,
+            "B11": b11,
+            "SCL": scl,
+            "VALID": valid_mask,
+        }
+        np.savez_compressed(cache_path, **cube)
+        return cube
+    except Exception:
+        return None
+
+
+async def fetch_sentinel2_cog_cube(
+    scene: Dict[str, Any], bbox_wgs84: List[float], target_size: int = 128
+) -> Optional[Dict[str, np.ndarray]]:
+    """Asynchronously fetch & align real Sentinel-2 L2A COG bands with timeout protection."""
+    hrefs = scene.get("asset_hrefs")
+    if not hrefs:
+        return None
+    try:
+        return await asyncio.wait_for(
+            asyncio.to_thread(_fetch_cog_cube_sync, scene["scene_id"], hrefs, bbox_wgs84, target_size),
+            timeout=16.0,
+        )
+    except Exception:
+        return None
+
+
 def _generate_fallback_scenes(
     lat: float, lon: float, start_date: date, end_date: date
 ) -> List[Dict[str, Any]]:
-    bbox = _bbox_around(lat, lon, 0.06)
+    bbox = bbox_around(lat, lon, 0.045)
     span = max(1, (end_date - start_date).days)
     dates = [
         start_date,
@@ -290,12 +464,13 @@ def _generate_fallback_scenes(
         scenes.append(
             {
                 "scene_id": f"DEMO_S2A_MSIL2A_{d.strftime('%Y%m%d')}_{abs(int(lat*100))}_{abs(int(lon*100))}",
-                "satellite_name": "Sentinel-2 L2A (Archive Profile)",
+                "satellite_name": "Sentinel-2 L2A (Archive Reference)",
                 "provider": "TERRASCOPE Multispectral Reference Archive",
                 "acquisition_date": d.isoformat(),
                 "cloud_cover_pct": round(4.2 + idx * 3.1, 1),
                 "spatial_resolution_m": 10.0,
                 "bands_available": ["B02 (Blue)", "B03 (Green)", "B04 (Red)", "B08 (NIR)", "B11 (SWIR)"],
+                "asset_hrefs": {},
                 "bbox": bbox,
                 "preview_url": None,
                 "stac_item_url": None,
@@ -316,7 +491,7 @@ async def fetch_nasa_firms_hotspots(lat: float, lon: float, days: int = 7) -> Di
             "warning": "Set NASA_FIRMS_MAP_KEY in .env to enable live VIIRS/MODIS active fire queries.",
         }
 
-    bbox = _bbox_around(lat, lon, 0.25)
+    bbox = bbox_around(lat, lon, 0.25)
     area_str = f"{bbox[0]},{bbox[1]},{bbox[2]},{bbox[3]}"
     url = f"https://firms.modaps.eosdis.nasa.gov/api/area/csv/{settings.NASA_FIRMS_MAP_KEY}/VIIRS_SNPP_NRT/{area_str}/{min(days, 10)}"
     try:

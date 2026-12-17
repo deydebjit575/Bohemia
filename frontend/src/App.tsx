@@ -1,5 +1,6 @@
 import React from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { AppShell } from './components/AppShell'
 import { Navbar } from './components/Navbar'
 import { AuthProvider } from './context/AuthContext'
 import { AlertsPage } from './pages/AlertsPage'
@@ -14,21 +15,71 @@ export function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <div className="min-h-screen flex flex-col">
-          <Navbar />
-          <main className="flex-1">
-            <Routes>
-              <Route path="/" element={<LandingPage />} />
-              <Route path="/dashboard" element={<DashboardPage />} />
-              <Route path="/analysis" element={<SatelliteAnalysisPage />} />
-              <Route path="/risk" element={<PredictiveRiskPage />} />
-              <Route path="/alerts" element={<AlertsPage />} />
-              <Route path="/reports" element={<ReportsPage />} />
-              <Route path="/signin" element={<SignInPage />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </main>
-        </div>
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <div className="min-h-screen flex flex-col">
+                <Navbar />
+                <main className="flex-1">
+                  <LandingPage />
+                </main>
+              </div>
+            }
+          />
+          <Route
+            path="/signin"
+            element={
+              <div className="min-h-screen flex flex-col">
+                <Navbar />
+                <main className="flex-1">
+                  <SignInPage />
+                </main>
+              </div>
+            }
+          />
+          <Route
+            path="/dashboard"
+            element={
+              <AppShell>
+                <DashboardPage />
+              </AppShell>
+            }
+          />
+          <Route
+            path="/analysis"
+            element={
+              <AppShell>
+                <SatelliteAnalysisPage />
+              </AppShell>
+            }
+          />
+          <Route
+            path="/risk"
+            element={
+              <AppShell>
+                <PredictiveRiskPage />
+              </AppShell>
+            }
+          />
+          <Route
+            path="/alerts"
+            element={
+              <AppShell>
+                <AlertsPage />
+              </AppShell>
+            }
+          />
+          <Route
+            path="/reports"
+            element={
+              <AppShell>
+                <ReportsPage />
+              </AppShell>
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
       </BrowserRouter>
     </AuthProvider>
   )

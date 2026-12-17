@@ -163,6 +163,58 @@ export interface ChangeAnalysisResponse {
   ndvi_timeseries: Array<{ date: string; mean_ndvi: number }>
 }
 
+export type LayerType = 'vegetation' | 'deforestation' | 'water' | 'urban' | 'flood'
+
+export interface AutomatedLayerLegendItem {
+  label: string
+  range: string
+  color: string
+  pct: number
+  area_sq_km: number
+}
+
+export interface AutomatedLayerResponse {
+  location_id: number
+  location_name: string
+  layer_type: LayerType
+  analysis_label: string
+  bounds: [[number, number], [number, number]]
+  raster_data_url: string
+  legend: AutomatedLayerLegendItem[]
+  vector_features: GeoJSON.FeatureCollection
+  statistics: {
+    vegetation_coverage_pct: number
+    forest_coverage_pct: number
+    mean_ndvi_before: number
+    mean_ndvi_after: number
+    min_ndvi_after: number
+    max_ndvi_after: number
+    ndvi_change_pct: number
+    water_area_before_sq_km: number
+    water_area_after_sq_km: number
+    built_up_sq_km: number
+    affected_area_sq_km: number
+    cloud_free_pct: number
+    mean_elevation_m: number
+    rainfall_90d_mm: number
+    risk_classification: string
+  }
+  explanation: string
+  disclaimer?: string | null
+  provenance: {
+    data_category: DataCategory
+    source_name: string
+    scene_before_id?: string | null
+    scene_after_id?: string | null
+    date_before: string
+    date_after: string
+    spatial_resolution_m: number
+    cloud_cover_pct?: number | null
+    dem_source?: string
+    missing_data_warning?: string | null
+  }
+}
+
 export interface PredictiveRiskResponse {
   location_id: number
   location_name: string
@@ -216,14 +268,53 @@ export interface GeneratedReportItem {
   created_at: string
 }
 
+export interface DashboardCardMetric {
+  value: number
+  unit?: string
+  label: string
+  subtext: string
+  data_category: DataCategory
+}
+
 export interface DashboardOverview {
   cards: {
-    monitored_locations: { value: number; label: string; subtext: string; data_category: DataCategory }
-    vegetation_changes: { value: number; label: string; subtext: string; data_category: DataCategory }
-    urban_expansion_sq_km: { value: number; label: string; subtext: string; data_category: DataCategory }
-    water_body_changes_sq_km: { value: number; label: string; subtext: string; data_category: DataCategory }
-    environmental_risk_alerts: { value: number; label: string; subtext: string; data_category: DataCategory }
+    total_monitored_area: DashboardCardMetric
+    forest_coverage_pct: DashboardCardMetric
+    water_body_coverage: DashboardCardMetric
+    detected_changes_sq_km: DashboardCardMetric
+    environmental_risk: DashboardCardMetric
   }
+  vegetation_health_status: string
+  mean_ndvi: number
+  recent_observations: Array<{
+    id: number
+    location_id: number
+    location_name: string
+    scene_id: string
+    satellite_name: string
+    acquisition_date: string
+    cloud_cover_pct?: number | null
+    spatial_resolution_m: number
+    data_category: DataCategory
+  }>
+  recent_alerts: Array<{
+    id: number
+    location_id: number
+    location_name: string
+    category: string
+    severity: string
+    title: string
+    affected_area_sq_km?: number | null
+    status: string
+    data_category: DataCategory
+    detected_at: string
+  }>
+  regional_trends: Array<{
+    region: string
+    ndvi_before: number
+    ndvi_after: number
+    risk_score: number
+  }>
   meta: {
     total_satellite_scenes: number
     total_reports_generated: number
